@@ -1,0 +1,179 @@
+---
+- name: Developing Env
+  hosts: dev_servers
+  gather_facts: yes
+  connection: local
+  tasks:
+    - name: Making the Service Directories
+      file:
+        path: "/home/{{ ansible_user }}/services/{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - auth-service
+        - patient-service
+        - appointment-service
+        - notification-service
+        - ai-diagnosis-service
+
+    - name: Making the Data Directories
+      file:
+        path: "/home/{{ ansible_user }}/data/{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - postgres
+        - redis
+        - mongodb
+        - models
+
+    - name: Creating docker-compose for data extending
+      copy:
+        dest: "/home/{{ ansible_user }}/services/docker-compose.dev.yml"
+        content: |
+          version: '3.8'
+
+          services:
+            # ============================================
+            # Databases
+            # ============================================
+            postgres:
+              image: postgres:15-alpine
+              container_name: health-postgres
+              environment:
+                POSTGRES_USER: health_app
+                POSTGRES_PASSWORD: dev_password_123
+                POSTGRES_DB: health_db
+              ports:
+                - "5432:5432"
+              volumes:
+                - ../data/postgres:/var/lib/postgresql/data
+              healthcheck:
+                test: ["CMD-SHELL", "pg_isready -U health_app"]
+                interval: 10s
+                timeout: 5s
+                retries: 5
+              networks:
+                - health-network
+
+            redis:
+              image: redis:7-alpine
+              container_name: health-redis
+              ports:
+                - "6379:6379"
+              volumes:
+                - ../data/redis:/data
+
+            mongodb:
+              image: mongo:7
+              container_name: health-mongodb
+              environment:
+                MONGO_INITDB_ROOT_USERNAME: health_app
+                MONGO_INITDB_ROOT_PASSWORD: dev_password_123
+                MONGO_INITDB_DATABASE: health_db
+              ports:
+                - "27017:27017"
+              volumes:
+                - ../data/mongodb:/data/db
+
+            # ============================================
+            # Services
+            # ============================================
+            auth-service:
+              image: python:3.11-slim
+              container_name: auth-service
+              working_dir: /app
+              volumes:
+                - ./auth-service:/app
+              ports:
+                - "8000:8000"
+              command: >
+                sh -c "pip install -r requirements.txt &&
+                       python app.py"
+              depends_on:
+                postgres:
+                  condition: service_healthy
+                redis:
+                  condition: service_started
+
+            # ============================================
+            # Some Tools
+            # ============================================
+            pgadmin:
+              image: dpage/pgadmin4
+              container_name: health-pgadmin
+              environment:
+                PGADMIN_DEFAULT_EMAIL: admin@health-app.com
+                PGADMIN_DEFAULT_PASSWORD: admin_password
+              ports:
+                - "5050:80"
+              depends_on:
+                - postgres
+
+            redis-commander:
+              image: rediscommander/redis-commander
+              container_name: health-redis-commander
+              environment:
+                REDIS_HOSTS: local:redis:6379
+              ports:
+                - "8081:8081"
+              depends_on:
+                - redis
+              networks:
+                - health-network
+        mode: '0644'
+
+    - name: Creating .env for enviromental variables
+      copy:
+        dest: "/home/{{ ansible_user }}/services/.env"
+        content: |
+          # Dev Environment
+          ENVIRONMENT=development
+          DEBUG=True
+
+          # DB
+          DB_HOST=postgres
+          DB_PORT=5432
+          DB_NAME=health_db
+          DB_USER=health_app
+          DB_PASSWORD=dev_password_123
+
+          # Redis
+          REDIS_HOST=redis
+          REDIS_PORT=6379
+
+          # MongoDB
+          MONGO_HOST=mongodb
+          MONGO_PORT=27017
+
+          # JWT
+          JWT_SECRET=dev_secret_key_12345
+          JWT_ALGORITHM=HS256
+          ACCESS_TOKEN_EXPIRE_MINUTES=30
+
+          # AI
+          MODEL_PATH=/app/models
+
+        mode: '0644'
+
+
+    - name: Running  docker-compose
+      community.docker.docker_compose_v2:
+        project_src: "/home/{{ ansible_user }}/services"
+        files:
+          - docker-compose.dev.yml
+        state: present
+      register: compose_result
+
+    - name:  Monitoring service Status
+      debug:
+        msg: “Service running successfully!”
+
+    - name: Running Services Monitoring
+      command: docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+      register: running_services
+      changed_when: false
+
+    - name: Monitoring Service List
+      debug:
+        msg: "{{ running_services.stdout_lines }}"

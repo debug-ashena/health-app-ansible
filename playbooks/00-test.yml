@@ -1,0 +1,41 @@
+---
+- name: First_Playbook_Test_the_Infrastructure
+  hosts: local
+  gather_facts: yes
+
+  tasks:
+    - name: Namayeshe_System_Info
+      debug:
+        msg:
+          - "OS: {{ ansible_os_family }}"
+          - "Distribution: {{ ansible_distribution }} {{ ansible_distribution_version }}"
+          - "Arch: {{ ansible_architecture }}"
+          - "CPU: {{ ansible_processor_count }}"
+          - "RAM: {{ ansible_memory_mb.real.total }} MB"
+
+    - name: Project_Directories
+      stat:
+        path: "{{ item }}"
+      loop:
+        - /home/{{ ansible_user }}/health-app-ansible
+        - /home/{{ ansible_user }}/health-app-ansible/playbooks
+        - /home/{{ ansible_user }}/health-app-ansible/inventory
+      register: dir_check
+
+    - name: Monitoring_the_directories_status
+      debug:
+        msg: "{{ item.item }}: {{ 'Exist' if item.stat.exists else 'Not Exist' }}"
+      loop: "{{ dir_check.results }}"
+
+    - name: Installing_the_dependencies
+      apt:
+        name:
+          - git
+          - curl
+          - wget
+          - vim
+          - htop
+          - net-tools
+        state: present
+        update_cache: yes
+      become: yes

@@ -1,0 +1,49 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for roles/auth-service
+---
+- name: Prerequisites for Python
+  apt:
+    name:
+      - python3-pip
+      - python3-venv
+      - python3-dev
+    state: present
+
+- name: Creating Service Directories
+  file:
+    path: "/opt/auth-service"
+    state: directory
+    mode: '0755'
+
+- name: Copying File of Service
+  copy:
+    src: "{{ item.src }}"
+    dest: "/opt/auth-service/{{ item.dest }}"
+    mode: '0644'
+  loop:
+    - { src: "files/requirements.txt", dest: "requirements.txt" }
+    - { src: "files/app.py", dest: "app.py" }
+
+- name: Making Python virtual environment
+  command:
+    cmd: python3 -m venv /opt/auth-service/venv
+    creates: /opt/auth-service/venv
+
+- name: installing  Python dependencies
+  pip:
+    requirements: /opt/auth-service/requirements.txt
+    virtualenv: /opt/auth-service/venv
+
+- name: Starting Service with  systemd
+  template:
+    src: auth-service.service.j2
+    dest: /etc/systemd/system/auth-service.service
+  notify: restart auth-service
+
+- name: Service Starting
+  systemd:
+    name: auth-service
+    state: started
+    enabled: yes
+    daemon_reload: yes

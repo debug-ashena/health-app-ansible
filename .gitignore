@@ -1,0 +1,52 @@
+# Python
+*.pyc
+__pycache__/
+*.pyo
+*.pyd
+venv/
+env/
+ENV/
+
+# Ansible
+*.retry
+ansible.log
+*.vault
+*.vault.*
+
+# Docker
+*.pid
+*.sock
+*.socket
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets (مهم!)
+*.secret
+*.key
+*.pem
+*.crt
+*.cert
+.env
+*.env
+*.env.*
+secrets/
+vault_pass.txt
+
+# Data
+data/
+services/*/__pycache__/
+
+# Temporary
+*.tmp
+*.temp
+*.log
+*.bak
+*.backup

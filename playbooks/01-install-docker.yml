@@ -1,0 +1,64 @@
+---
+- name: Installing Docker AND Docker Compose (Official Script)
+  hosts: local
+  become: yes
+  gather_facts: yes
+
+  tasks:
+    - name: Installing prerequisites
+      apt:
+        name:
+          - curl
+          - gnupg
+          - ca-certificates
+          - lsb-release
+        state: present
+        update_cache: yes
+
+    - name: Download Docker installation script
+      get_url:
+        url: https://get.docker.com
+        dest: /tmp/get-docker.sh
+        mode: '0755'
+
+    - name: Run Docker installation script
+      shell: /tmp/get-docker.sh
+      args:
+        creates: /usr/bin/docker
+
+    - name: Add user to docker group
+      user:
+        name: "{{ ansible_user }}"
+        groups: docker
+        append: yes
+
+    - name: Start Docker service
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+        daemon_reload: yes
+
+    - name: Install Docker Compose Plugin
+      apt:
+        name: docker-compose-plugin
+        state: present
+        update_cache: yes
+
+    - name: Check Docker version
+      command: docker --version
+      register: docker_version
+
+    - name: Show Docker version
+      debug:
+        msg: "✅ Docker installed: {{ docker_version.stdout }}"
+
+    - name: Check Docker Compose version
+      command: docker compose version
+      register: compose_version
+      ignore_errors: yes
+
+    - name: Show Docker Compose version
+      debug:
+        msg: "✅ Docker Compose installed: {{ compose_version.stdout }}"
+      when: compose_version is defined and compose_version.rc == 0
